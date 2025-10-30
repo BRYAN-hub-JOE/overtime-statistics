@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>加班记录管理系统</title>
+  <!-- 引入外部资源 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  
+  <!-- Tailwind 配置 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#165DFF',
+            secondary: '#36CFC9',
+            accent: '#FF7D00',
+            neutral: '#F5F7FA',
+            'neutral-dark': '#4E5969',
+          },
+          fontFamily: {
+            inter: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      }
+    }
+  </script>
+  
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .content-auto {
+        content-visibility: auto;
+      }
+      .calendar-day {
+        @apply aspect-square flex flex-col items-center justify-center rounded-lg transition-all duration-200 cursor-pointer;
+      }
+      .calendar-day-hover {
+        @apply hover:bg-primary/10;
+      }
+      .calendar-day-work {
+        @apply bg-primary/20 font-medium;
+      }
+      .calendar-day-today {
+        @apply border-2 border-primary text-primary;
+      }
+      .time-input {
+        @apply w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary/50 focus:border-primary outline-none transition-all;
+      }
+      .btn-primary {
+        @apply bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary/90 transition-all shadow-md hover:shadow-lg active:scale-95;
+      }
+      .btn-secondary {
+        @apply bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 transition-all active:scale-95;
+      }
+      .form-input {
+        @apply w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary/50 focus:border-primary outline-none transition-all;
+      }
+      .error-message {
+        @apply text-red-500 text-sm mt-2 text-center;
+      }
+    }
+  </style>
+</head>
+<body class="font-inter bg-gray-50 min-h-screen">
+  <div id="app" class="max-w-6xl mx-auto px-4 py-8">
+    <!-- 登录/注册页面 -->
+    <div id="auth-page" class="max-w-md mx-auto mt-16">
+      <div class="text-center mb-8">
+        <h1 class="text-[clamp(1.8rem,5vw,2.5rem)] font-bold text-gray-800 mb-2">加班记录管理系统</h1>
+        <p class="text-gray-500" id="auth-subtitle">请登录以继续</p>
+      </div>
+      
+      <div class="bg-white rounded-xl shadow-lg p-6 md:p-8">
+        <!-- 登录表单 -->
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label for="login-username" class="block text-sm font-medium text-gray-700 mb-1">用户名</label>
+            <input type="text" id="login-username" class="form-input" placeholder="请输入用户名" required>
+          </div>
+          
+          <div>
+            <label for="login-password" class="block text-sm font-medium text-gray-700 mb-1">密码</label>
+            <input type="password" id="login-password" class="form-input" placeholder="请输入密码" required>
+          </div>
+          
+          <!-- 登录错误提示 -->
+          <div id="login-error" class="error-message hidden"></div>
+          
+          <button type="submit" class="btn-primary w-full">
+            <i class="fa fa-sign-in mr-2"></i>登录
+          </button>
+          
+          <p class="text-center text-gray-500 text-sm">
+            还没有账号？<span id="show-register" class="text-primary cursor-pointer hover:underline">立即注册</span>
+          </p>
+        </form>
+        
+        <!-- 注册表单 -->
+        <form id="register-form" class="space-y-4 hidden">
+          <div>
+            <label for="register-username" class="block text-sm font-medium text-gray-700 mb-1">用户名</label>
+            <input type="text" id="register-username" class="form-input" placeholder="请设置用户名" required>
+            <p id="username-error" class="text-red-500 text-xs mt-1 hidden">该用户名已被注册</p>
+          </div>
+          
+          <div>
+            <label for="register-password" class="block text-sm font-medium text-gray-700 mb-1">密码</label>
+            <input type="password" id="register-password" class="form-input" placeholder="请设置密码" required>
+          </div>
+          
+          <!-- 注册错误提示 -->
+          <div id="register-error" class="error-message hidden"></div>
+          
+          <button type="submit" class="btn-primary w-full">
+            <i class="fa fa-user-plus mr-2"></i>注册
+          </button>
+          
+          <p class="text-center text-gray-500 text-sm">
+            已有账号？<span id="show-login" class="text-primary cursor-pointer hover:underline">返回登录</span>
+          </p>
+        </form>
+      </div>
+      
+      <p class="text-center text-gray-400 text-xs mt-6">
+        注：本系统使用本地存储
+      </p>
+    </div>
+    
+    <!-- 主应用页面 -->
+    <div id="main-page" class="hidden">
+      <!-- 顶部导航 -->
+      <header class="mb-6">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 class="text-[clamp(1.5rem,3vw,2rem)] font-bold text-gray-800">加班记录管理系统</h1>
+            <p class="text-gray-500" id="current-user-display"></p>
+          </div>
+          
+          <div class="flex items-center gap-3 w-full md:w-auto">
+            <button id="work-time-setting" class="btn-secondary flex items-center text-sm">
+              <i class="fa fa-clock-o mr-1"></i>下班时间设置
+            </button>
+            
+            <button id="logout-btn" class="btn-secondary flex items-center text-sm">
+              <i class="fa fa-sign-out mr-1"></i>退出登录
+            </button>
+          </div>
+        </div>
+      </header>
+      
+      <!-- 日历控制和统计信息 -->
+      <div class="bg-white rounded-xl shadow-md p-4 md:p-6 mb-6">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
+          <div class="flex items-center space-x-4">
+            <button id="prev-month" class="p-2 rounded-full hover:bg-gray-100 transition-all">
+              <i class="fa fa-chevron-left text-gray-600"></i>
+            </button>
+            
+            <h2 id="current-month" class="text-xl font-semibold text-gray-800"></h2>
+            
+            <button id="next-month" class="p-2 rounded-full hover:bg-gray-100 transition-all">
+              <i class="fa fa-chevron-right text-gray-600"></i>
+            </button>
+          </div>
+          
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 w-full md:w-auto">
+            <div class="bg-neutral rounded-lg p-3">
+              <p class="text-sm text-gray-500">本月已上班天数</p>
+              <p id="total-work-days" class="text-xl font-bold text-primary">0天</p>
+            </div>
+            
+            <div class="bg-neutral rounded-lg p-3">
+              <p class="text-sm text-gray-500">本月总加班时长</p>
+              <p id="total-overtime" class="text-xl font-bold text-accent">0小时0分钟</p>
+            </div>
+          </div>
+        </div>
+        
+        <!-- 个人下班时间显示 -->
+        <div class="bg-blue-50 rounded-lg p-3 text-sm flex justify-between items-center">
+          <div>
+            <span class="text-gray-600">您的标准下班时间：</span>
+            <span id="user-work-time" class="font-medium text-primary"></span>
+          </div>
+          <button id="edit-work-time" class="text-primary hover:underline text-xs">修改</button>
+        </div>
+      </div>
+      
+      <!-- 日历网格 -->
+      <div class="bg-white rounded-xl shadow-md p-4 md:p-6 mb-6">
+        <!-- 星期标题 -->
+        <div class="grid grid-cols-7 mb-2">
+          <div class="text-center text-gray-500 font-medium py-2">周日</div>
+          <div class="text-center text-gray-500 font-medium py-2">周一</div>
+          <div class="text-center text-gray-500 font-medium py-2">周二</div>
+          <div class="text-center text-gray-500 font-medium py-2">周三</div>
+          <div class="text-center text-gray-500 font-medium py-2">周四</div>
+          <div class="text-center text-gray-500 font-medium py-2">周五</div>
+          <div class="text-center text-gray-500 font-medium py-2">周六</div>
+        </div>
+        
+        <!-- 日历天数 -->
+        <div id="calendar-grid" class="grid grid-cols-7 gap-1 md:gap-2">
+          <!-- 日历内容将通过JS动态生成 -->
+        </div>
+      </div>
+      
+      <!-- 已记录的加班列表 -->
+      <div class="bg-white rounded-xl shadow-md p-4 md:p-6">
+        <h3 class="text-lg font-semibold text-gray-800 mb-4">本月加班记录</h3>
+        <div id="overtime-list" class="space-y-3 max-h-64 overflow-y-auto pr-2">
+          <p class="text-gray-500 text-center py-6" id="empty-record-message">暂无加班记录</p>
+          <!-- 加班记录将通过JS动态生成 -->
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- 加班时间输入模态框 -->
+  <div id="overtime-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 transform transition-all scale-95 opacity-0" id="modal-content">
+      <h3 class="text-xl font-semibold text-gray-800 mb-4" id="modal-date-title">2023年10月15日 加班记录</h3>
+      
+      <form id="overtime-form" class="space-y-4">
+        <input type="hidden" id="selected-date">
+        
+        <div>
+          <label for="off-work-time" class="block text-sm font-medium text-gray-700 mb-1">下班时间</label>
+          <input type="time" id="off-work-time" class="time-input" required>
+          <p class="text-xs text-gray-500 mt-1">您的标准下班时间：<span id="modal-work-time-reference" class="text-primary"></span></p>
+        </div>
+        
+        <div id="overtime-result" class="hidden">
+          <div class="bg-neutral rounded-lg p-3">
+            <p class="text-sm text-gray-500">计算结果</p>
+            <p id="overtime-duration" class="text-lg font-semibold text-accent">加班时长：30分钟</p>
+          </div>
+        </div>
+        
+        <div class="flex space-x-3 mt-6">
+          <button type="button" id="cancel-overtime" class="btn-secondary flex-1">取消</button>
+          <button type="submit" class="btn-primary flex-1">确认保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  
+  <!-- 下班时间设置模态框 -->
+  <div id="work-time-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 transform transition-all scale-95 opacity-0" id="work-time-modal-content">
+      <h3 class="text-xl font-semibold text-gray-800 mb-4">设置标准下班时间</h3>
+      
+      <form id="work-time-form" class="space-y-4">
+        <div>
+          <label for="user-work-time-input" class="block text-sm font-medium text-gray-700 mb-1">您的标准下班时间</label>
+          <input type="time" id="user-work-time-input" class="time-input" required>
+        </div>
+        
+        <div class="flex space-x-3 mt-6">
+          <button type="button" id="cancel-work-time" class="btn-secondary flex-1">取消</button>
+          <button type="submit" class="btn-primary flex-1">确认设置</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // 全局状态管理 - 使用本地存储
+    const state = {
+      currentUser: null,
+      users: {}, // 存储所有用户信息
+      currentDate: new Date(),
+      currentMonth: new Date(),
+      workRecords: {}, // 存储格式: { "2023-10-15": { offWorkTime: "18:30", overtime: 45, roundedOvertime: 30 } }
+      standardOffWorkTime: "17:45" // 默认下班时间
+    };
+    
+    // DOM 元素
+    const elements = {
+      // 认证页面元素
+      authPage: document.getElementById('auth-page'),
+      authSubtitle: document.getElementById('auth-subtitle'),
+      loginForm: document.getElementById('login-form'),
+      registerForm: document.getElementById('register-form'),
+      showRegister: document.getElementById('show-register'),
+      showLogin: document.getElementById('show-login'),
+      loginUsername: document.getElementById('login-username'),
+      loginPassword: document.getElementById('login-password'),
+      registerUsername: document.getElementById('register-username'),
+      registerPassword: document.getElementById('register-password'),
+      usernameError: document.getElementById('username-error'),
+      loginError: document.getElementById('login-error'),
+      registerError: document.getElementById('register-error'),
+      
+      // 主页面元素
+      mainPage: document.getElementById('main-page'),
+      currentUserDisplay: document.getElementById('current-user-display'),
+      logoutBtn: document.getElementById('logout-btn'),
+      currentMonthEl: document.getElementById('current-month'),
+      prevMonthBtn: document.getElementById('prev-month'),
+      nextMonthBtn: document.getElementById('next-month'),
+      calendarGrid: document.getElementById('calendar-grid'),
+      totalWorkDaysEl: document.getElementById('total-work-days'),
+      totalOvertimeEl: document.getElementById('total-overtime'),
+      userWorkTimeEl: document.getElementById('user-work-time'),
+      workTimeSettingBtn: document.getElementById('work-time-setting'),
+      editWorkTimeBtn: document.getElementById('edit-work-time'),
+      overtimeList: document.getElementById('overtime-list'),
+      emptyRecordMessage: document.getElementById('empty-record-message'),
+      
+      // 加班时间模态框
+      overtimeModal: document.getElementById('overtime-modal'),
+      modalContent: document.getElementById('modal-content'),
+      modalDateTitle: document.getElementById('modal-date-title'),
+      selectedDateInput: document.getElementById('selected-date'),
+      offWorkTimeInput: document.getElementById('off-work-time'),
+      overtimeForm: document.getElementById('overtime-form'),
+      cancelOvertimeBtn: document.getElementById('cancel-overtime'),
+      overtimeResult: document.getElementById('overtime-result'),
+      overtimeDuration: document.getElementById('overtime-duration'),
+      modalWorkTimeReference: document.getElementById('modal-work-time-reference'),
+      
+      // 下班时间设置模态框
+      workTimeModal: document.getElementById('work-time-modal'),
+      workTimeModalContent: document.getElementById('work-time-modal-content'),
+      workTimeForm: document.getElementById('work-time-form'),
+      userWorkTimeInput: document.getElementById('user-work-time-input'),
+      cancelWorkTimeBtn: document.getElementById('cancel-work-time')
+    };
+    
+    // 初始化应用
+    function initApp() {
+      // 加载所有用户数据
+      loadAllUsers();
+      
+      // 检查本地存储中是否有已登录用户
+      const savedUser = localStorage.getItem('currentUser');
+      if (savedUser) {
+        state.currentUser = JSON.parse(savedUser);
+        loadUserSettings();
+        loadWorkRecords();
+        showMainPage();
+      } else {
+        showAuthPage();
+      }
+      
+      // 绑定事件监听
+      bindEvents();
+    }
+    
+    // 绑定事件处理函数
+    function bindEvents() {
+      // 切换登录/注册表单
+      elements.showRegister.addEventListener('click', showRegisterForm);
+      elements.showLogin.addEventListener('click', showLoginForm);
+      
+      // 登录表单提交
+      elements.loginForm.addEventListener('submit', handleLogin);
+      
+      // 注册表单提交
+      elements.registerForm.addEventListener('submit', handleRegister);
+      
+      // 退出登录
+      elements.logoutBtn.addEventListener('click', handleLogout);
+      
+      // 月份导航
+      elements.prevMonthBtn.addEventListener('click', () => {
+        state.currentMonth.setMonth(state.currentMonth.getMonth() - 1);
+        renderCalendar();
+        updateStatistics();
+        renderOvertimeList();
+      });
+      
+      elements.nextMonthBtn.addEventListener('click', () => {
+        state.currentMonth.setMonth(state.currentMonth.getMonth() + 1);
+        renderCalendar();
+        updateStatistics();
+        renderOvertimeList();
+      });
+      
+      // 加班时间表单提交
+      elements.overtimeForm.addEventListener('submit', handleSaveOvertime);
+      
+      // 取消加班记录
+      elements.cancelOvertimeBtn.addEventListener('click', closeOvertimeModal);
+      
+      // 下班时间输入变化时计算加班时长
+      elements.offWorkTimeInput.addEventListener('change', calculateOvertime);
+      
+      // 下班时间设置相关
+      elements.workTimeSettingBtn.addEventListener('click', openWorkTimeModal);
+      elements.editWorkTimeBtn.addEventListener('click', openWorkTimeModal);
+      elements.workTimeForm.addEventListener('submit', handleSaveWorkTime);
+      elements.cancelWorkTimeBtn.addEventListener('click', closeWorkTimeModal);
+    }
+    
+    // 显示认证页面
+    function showAuthPage() {
+      elements.authPage.classList.remove('hidden');
+      elements.mainPage.classList.add('hidden');
+      showLoginForm(); // 默认显示登录表单
+    }
+    
+    // 显示登录表单
+    function showLoginForm() {
+      elements.loginForm.classList.remove('hidden');
+      elements.registerForm.classList.add('hidden');
+      elements.authSubtitle.textContent = '请登录以继续';
+      elements.usernameError.classList.add('hidden');
+      elements.loginError.classList.add('hidden');
+      elements.registerError.classList.add('hidden');
+    }
+    
+    // 显示注册表单
+    function showRegisterForm() {
+      elements.loginForm.classList.add('hidden');
+      elements.registerForm.classList.remove('hidden');
+      elements.authSubtitle.textContent = '创建新账号';
+      elements.usernameError.classList.add('hidden');
+      elements.loginError.classList.add('hidden');
+      elements.registerError.classList.add('hidden');
+    }
+    
+    // 处理登录
+    function handleLogin(e) {
+      e.preventDefault();
+      
+      const username = elements.loginUsername.value.trim();
+      const password = elements.loginPassword.value.trim();
+      
+      // 清空之前的错误提示
+      elements.loginError.classList.add('hidden');
+      
+      if (!username || !password) {
+        elements.loginError.textContent = '请输入用户名和密码';
+        elements.loginError.classList.remove('hidden');
+        return;
+      }
+      
+      // 验证用户
+      const user = state.users[username];
+      if (!user) {
+        elements.loginError.textContent = '用户名不存在';
+        elements.loginError.classList.remove('hidden');
+      } else if (user.password !== password) {
+        elements.loginError.textContent = '密码错误';
+        elements.loginError.classList.remove('hidden');
+      } else {
+        // 登录成功
+        state.currentUser = { username };
+        localStorage.setItem('currentUser', JSON.stringify(state.currentUser));
+        loadUserSettings();
+        loadWorkRecords();
+        showMainPage();
+        elements.loginForm.reset();
+      }
+    }
+    
+    // 处理注册
+    function handleRegister(e) {
+      e.preventDefault();
+      
+      const username = elements.registerUsername.value.trim();
+      const password = elements.registerPassword.value.trim();
+      
+      // 清空之前的错误提示
+      elements.registerError.classList.add('hidden');
+      elements.usernameError.classList.add('hidden');
+      
+      if (!username || !password) {
+        elements.registerError.textContent = '请输入用户名和密码';
+        elements.registerError.classList.remove('hidden');
+        return;
+      }
+      
+      // 检查用户名长度
+      if (username.length < 3) {
+        elements.registerError.textContent = '用户名长度不能少于3个字符';
+        elements.registerError.classList.remove('hidden');
+        return;
+      }
+      
+      // 检查密码长度
+      if (password.length < 6) {
+        elements.registerError.textContent = '密码长度不能少于6个字符';
+        elements.registerError.classList.remove('hidden');
+        return;
+      }
+      
+      // 检查用户名是否已存在
+      if (state.users[username]) {
+        elements.usernameError.classList.remove('hidden');
+        return;
+      }
+      
+      // 创建新用户
+      state.users[username] = {
+        password: password,
+        standardOffWorkTime: "17:45" // 默认下班时间
+      };
+      
+      // 保存用户数据
+      saveAllUsers();
+      
+      // 初始化用户加班记录
+      localStorage.setItem(`workRecords_${username}`, JSON.stringify({}));
+      
+      // 自动登录新用户
+      state.currentUser = { username };
+      localStorage.setItem('currentUser', JSON.stringify(state.currentUser));
+      loadUserSettings();
+      loadWorkRecords();
+      showMainPage();
+      elements.registerForm.reset();
+      
+      // 显示下班时间设置
+      openWorkTimeModal(true);
+    }
+    
+    // 处理退出登录
+    function handleLogout() {
+      // 清除当前用户
+      localStorage.removeItem('currentUser');
+      state.currentUser = null;
+      
+      // 显示登录页面
+      showAuthPage();
+    }
+    
+    // 显示主页面
+    function showMainPage() {
+      elements.authPage.classList.add('hidden');
+      elements.mainPage.classList.remove('hidden');
+      
+      // 更新当前用户显示
+      elements.currentUserDisplay.textContent = `当前用户: ${state.currentUser.username}`;
+      
+      // 显示用户下班时间
+      elements.userWorkTimeEl.textContent = state.standardOffWorkTime;
+      elements.userWorkTimeInput.value = state.standardOffWorkTime;
+      
+      // 渲染日历
+      renderCalendar();
+      
+      // 更新统计信息
+      updateStatistics();
+      
+      // 渲染加班记录列表
+      renderOvertimeList();
+    }
+    
+    // 加载所有用户数据
+    function loadAllUsers() {
+      const savedUsers = localStorage.getItem('allUsers');
+      state.users = savedUsers ? JSON.parse(savedUsers) : {};
+    }
+    
+    // 保存所有用户数据
+    function saveAllUsers() {
+      localStorage.setItem('allUsers', JSON.stringify(state.users));
+    }
+    
+    // 加载用户设置
+    function loadUserSettings() {
+      if (state.currentUser && state.users[state.currentUser.username]) {
+        state.standardOffWorkTime = state.users[state.currentUser.username].standardOffWorkTime || "17:45";
+      }
+    }
+    
+    // 保存用户设置
+    function saveUserSettings() {
+      if (state.currentUser && state.users[state.currentUser.username]) {
+        state.users[state.currentUser.username].standardOffWorkTime = state.standardOffWorkTime;
+        saveAllUsers();
+      }
+    }
+    
+    // 加载工作记录
+    function loadWorkRecords() {
+      if (state.currentUser) {
+        const savedRecords = localStorage.getItem(`workRecords_${state.currentUser.username}`);
+        state.workRecords = savedRecords ? JSON.parse(savedRecords) : {};
+      }
+    }
+    
+    // 保存工作记录
+    function saveWorkRecords() {
+      if (state.currentUser) {
+        localStorage.setItem(`workRecords_${state.currentUser.username}`, JSON.stringify(state.workRecords));
+      }
+    }
+    
+    // 渲染日历
+    function renderCalendar() {
+      const year = state.currentMonth.getFullYear();
+      const month = state.currentMonth.getMonth();
+      
+      // 更新月份标题
+      elements.currentMonthEl.textContent = `${year}年${month + 1}月`;
+      
+      // 清空日历网格
+      elements.calendarGrid.innerHTML = '';
+      
+      // 获取当月第一天是星期几 (0-6, 0是星期日)
+      const firstDay = new Date(year, month, 1).getDay();
+      
+      // 获取当月的天数
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      
+      // 获取上个月的最后几天
+      const prevMonthDays = new Date(year, month, 0).getDate();
+      
+      // 添加上个月的占位天数
+      for (let i = 0; i < firstDay; i++) {
+        const day = prevMonthDays - firstDay + i + 1;
+        const dayEl = document.createElement('div');
+        dayEl.className = 'calendar-day text-gray-300';
+        dayEl.textContent = day;
+        elements.calendarGrid.appendChild(dayEl);
+      }
+      
+      // 添加当月的天数
+      const today = new Date();
+      const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+      
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const isToday = isCurrentMonth && today.getDate() === day;
+        const isWorkDay = state.workRecords[dateStr] !== undefined;
+        
+        const dayEl = document.createElement('div');
+        dayEl.className = 'calendar-day calendar-day-hover';
+        
+        if (isToday) {
+          dayEl.classList.add('calendar-day-today');
+        }
+        
+        if (isWorkDay) {
+          dayEl.classList.add('calendar-day-work');
+        }
+        
+        dayEl.textContent = day;
+        dayEl.dataset.date = dateStr;
+        
+        // 添加点击事件
+        dayEl.addEventListener('click', () => openOvertimeModal(dateStr));
+        
+        elements.calendarGrid.appendChild(dayEl);
+      }
+    }
+    
+    // 打开加班时间输入模态框
+    function openOvertimeModal(dateStr) {
+      const [year, month, day] = dateStr.split('-').map(Number);
+      elements.modalDateTitle.textContent = `${year}年${month}月${day}日 加班记录`;
+      elements.selectedDateInput.value = dateStr;
+      elements.modalWorkTimeReference.textContent = state.standardOffWorkTime;
+      
+      // 如果已有记录，填充表单
+      if (state.workRecords[dateStr]) {
+        elements.offWorkTimeInput.value = state.workRecords[dateStr].offWorkTime;
+        calculateOvertime(); // 显示计算结果
+      } else {
+        elements.offWorkTimeInput.value = '';
+        elements.overtimeResult.classList.add('hidden');
+      }
+      
+      // 显示模态框
+      elements.overtimeModal.classList.remove('hidden');
+      setTimeout(() => {
+        elements.modalContent.classList.remove('scale-95', 'opacity-0');
+        elements.modalContent.classList.add('scale-100', 'opacity-100', 'transition-all', 'duration-200');
+      }, 10);
+    }
+    
+    // 关闭加班时间模态框
+    function closeOvertimeModal() {
+      elements.modalContent.classList.remove('scale-100', 'opacity-100');
+      elements.modalContent.classList.add('scale-95', 'opacity-0');
+      
+      setTimeout(() => {
+        elements.overtimeModal.classList.add('hidden');
+        elements.overtimeForm.reset();
+        elements.overtimeResult.classList.add('hidden');
+      }, 200);
+    }
+    
+    // 打开下班时间设置模态框
+    function openWorkTimeModal(showHint = false) {
+      elements.userWorkTimeInput.value = state.standardOffWorkTime;
+      
+      // 显示模态框
+      elements.workTimeModal.classList.remove('hidden');
+      setTimeout(() => {
+        elements.workTimeModalContent.classList.remove('scale-95', 'opacity-0');
+        elements.workTimeModalContent.classList.add('scale-100', 'opacity-100', 'transition-all', 'duration-200');
+      }, 10);
+      
+      // 新用户注册后显示提示
+      if (showHint) {
+        setTimeout(() => {
+          alert('请设置您的标准下班时间，后续将基于此时间计算加班时长');
+        }, 300);
+      }
+    }
+    
+    // 关闭下班时间设置模态框
+    function closeWorkTimeModal() {
+      elements.workTimeModalContent.classList.remove('scale-100', 'opacity-100');
+      elements.workTimeModalContent.classList.add('scale-95', 'opacity-0');
+      
+      setTimeout(() => {
+        elements.workTimeModal.classList.add('hidden');
+      }, 200);
+    }
+    
+    // 处理保存下班时间设置
+    function handleSaveWorkTime(e) {
+      e.preventDefault();
+      
+      const workTime = elements.userWorkTimeInput.value;
+      if (workTime) {
+        state.standardOffWorkTime = workTime;
+        saveUserSettings();
+        
+        // 更新显示
+        elements.userWorkTimeEl.textContent = state.standardOffWorkTime;
+        
+        // 重新计算所有加班时间并更新显示
+        recalculateAllOvertime();
+        updateStatistics();
+        renderOvertimeList();
+        
+        // 关闭模态框
+        closeWorkTimeModal();
+      }
+    }
+    
+    // 重新计算所有加班时间（当标准下班时间改变时）
+    function recalculateAllOvertime() {
+      const [baseHours, baseMinutes] = state.standardOffWorkTime.split(':').map(Number);
+      const baseTotalMinutes = baseHours * 60 + baseMinutes;
+      
+      // 重新计算每条记录
+      Object.entries(state.workRecords).forEach(([dateStr, record]) => {
+        const [offHours, offMinutes] = record.offWorkTime.split(':').map(Number);
+        const offTotalMinutes = offHours * 60 + offMinutes;
+        let overtimeMinutes = offTotalMinutes - baseTotalMinutes;
+        
+        if (overtimeMinutes < 0) {
+          overtimeMinutes = 0;
+        }
+        
+        // 重新计算四舍五入后的加班时长
+        record.overtime = overtimeMinutes;
+        record.roundedOvertime = Math.floor(overtimeMinutes / 30) * 30;
+      });
+      
+      // 保存更新后的记录
+      saveWorkRecords();
+    }
+    
+    // 计算加班时长
+    function calculateOvertime() {
+      const offWorkTime = elements.offWorkTimeInput.value;
+      if (!offWorkTime) {
+        elements.overtimeResult.classList.add('hidden');
+        return;
+      }
+      
+      // 解析标准下班时间
+      const [baseHours, baseMinutes] = state.standardOffWorkTime.split(':').map(Number);
+      
+      // 解析下班时间
+      const [offHours, offMinutes] = offWorkTime.split(':').map(Number);
+      
+      // 计算总分钟数差值
+      const baseTotalMinutes = baseHours * 60 + baseMinutes;
+      const offTotalMinutes = offHours * 60 + offMinutes;
+      let overtimeMinutes = offTotalMinutes - baseTotalMinutes;
+      
+      // 如果下班时间早于基准时间，加班时长为0
+      if (overtimeMinutes < 0) {
+        overtimeMinutes = 0;
+      }
+      
+      // 按照规则计算四舍五入后的加班时长
+      const roundedOvertime = Math.floor(overtimeMinutes / 30) * 30;
+      
+      // 显示计算结果
+      elements.overtimeResult.classList.remove('hidden');
+      
+      let displayText;
+      if (roundedOvertime === 0) {
+        displayText = '加班时长：0分钟';
+      } else if (roundedOvertime < 60) {
+        displayText = `加班时长：${roundedOvertime}分钟`;
+      } else {
+        const hours = Math.floor(roundedOvertime / 60);
+        const mins = roundedOvertime % 60;
+        displayText = `加班时长：${hours}小时${mins > 0 ? mins + '分钟' : ''}`;
+      }
+      
+      elements.overtimeDuration.textContent = displayText;
+      
+      // 返回计算结果，供保存时使用
+      return {
+        overtime: overtimeMinutes,
+        roundedOvertime: roundedOvertime
+      };
+    }
+    
+    // 处理保存加班记录
+    function handleSaveOvertime(e) {
+      e.preventDefault();
+      
+      const dateStr = elements.selectedDateInput.value;
+      const offWorkTime = elements.offWorkTimeInput.value;
+      
+      if (!dateStr || !offWorkTime) return;
+      
+      // 计算加班时长
+      const overtimeData = calculateOvertime();
+      
+      // 保存记录
+      state.workRecords[dateStr] = {
+        offWorkTime: offWorkTime,
+        overtime: overtimeData.overtime,
+        roundedOvertime: overtimeData.roundedOvertime
+      };
+      
+      // 保存到本地存储
+      saveWorkRecords();
+      
+      // 更新UI
+      renderCalendar();
+      updateStatistics();
+      renderOvertimeList();
+      
+      // 关闭模态框
+      closeOvertimeModal();
+    }
+    
+    // 更新统计信息
+    function updateStatistics() {
+      const year = state.currentMonth.getFullYear();
+      const month = state.currentMonth.getMonth();
+      const monthStr = String(month + 1).padStart(2, '0');
+      
+      // 筛选当月的工作记录
+      const monthRecords = Object.entries(state.workRecords).filter(([date]) => {
+        return date.startsWith(`${year}-${monthStr}`);
+      });
+      
+      // 计算总上班天数
+      const totalWorkDays = monthRecords.length;
+      elements.totalWorkDaysEl.textContent = `${totalWorkDays}天`;
+      
+      // 计算总加班时长
+      const totalOvertimeMinutes = monthRecords.reduce((total, [_, record]) => {
+        return total + record.roundedOvertime;
+      }, 0);
+      
+      // 格式化总加班时长显示
+      const hours = Math.floor(totalOvertimeMinutes / 60);
+      const minutes = totalOvertimeMinutes % 60;
+      
+      let totalOvertimeText;
+      if (totalOvertimeMinutes === 0) {
+        totalOvertimeText = '0小时0分钟';
+      } else if (hours === 0) {
+        totalOvertimeText = `${minutes}分钟`;
+      } else if (minutes === 0) {
+        totalOvertimeText = `${hours}小时`;
+      } else {
+        totalOvertimeText = `${hours}小时${minutes}分钟`;
+      }
+      
+      elements.totalOvertimeEl.textContent = totalOvertimeText;
+    }
+    
+    // 渲染加班记录列表
+    function renderOvertimeList() {
+      const year = state.currentMonth.getFullYear();
+      const month = state.currentMonth.getMonth();
+      const monthStr = String(month + 1).padStart(2, '0');
+      
+      // 筛选当月的工作记录并按日期排序
+      const monthRecords = Object.entries(state.workRecords)
+        .filter(([date]) => date.startsWith(`${year}-${monthStr}`))
+        .sort(([date1], [date2]) => new Date(date1) - new Date(date2));
+      
+      // 清空列表
+      elements.overtimeList.innerHTML = '';
+      
+      // 显示空记录提示或记录列表
+      if (monthRecords.length === 0) {
+        elements.overtimeList.appendChild(elements.emptyRecordMessage);
+        return;
+      }
+      
+      // 添加记录项
+      monthRecords.forEach(([dateStr, record]) => {
+        const [_, __, day] = dateStr.split('-');
+        const dayNum = parseInt(day);
+        
+        // 格式化加班时长显示
+        let overtimeText;
+        if (record.roundedOvertime === 0) {
+          overtimeText = '0分钟';
+        } else if (record.roundedOvertime < 60) {
+          overtimeText = `${record.roundedOvertime}分钟`;
+        } else {
+          const hours = Math.floor(record.roundedOvertime / 60);
+          const mins = record.roundedOvertime % 60;
+          overtimeText = `${hours}小时${mins > 0 ? mins + '分钟' : ''}`;
+        }
+        
+        const recordEl = document.createElement('div');
+        recordEl.className = 'flex justify-between items-center p-3 bg-neutral rounded-lg hover:bg-neutral/70 transition-all';
+        recordEl.innerHTML = `
+          <div>
+            <p class="font-medium">${month + 1}月${dayNum}日</p>
+            <p class="text-sm text-gray-500">下班时间: ${record.offWorkTime}</p>
+          </div>
+          <div class="text-accent font-semibold">${overtimeText}</div>
+        `;
+        
+        // 添加点击事件，允许修改
+        recordEl.addEventListener('click', () => openOvertimeModal(dateStr));
+        
+        elements.overtimeList.appendChild(recordEl);
+      });
+    }
+    
+    // 初始化应用
+    document.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
